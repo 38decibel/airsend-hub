@@ -27,6 +27,7 @@ from registry.device_registry import Device, DeviceRegistry
 from registry.yaml_import import load_yaml_devices, parse_airsend_yaml
 from runtime_settings import RuntimeSettings
 
+from api.capture_api import CaptureApi
 from api.registration_api import RegistrationApi
 
 _LOGGER = logging.getLogger("airsend.inclusion_api")
@@ -98,6 +99,7 @@ class InclusionApi:
         catalog: ProtocolCatalog,
         mqtt_bridge: MqttBridge,
         settings: RuntimeSettings,
+        capture_api: CaptureApi | None = None,
     ) -> None:
         self._boxes = boxes_by_slug
         self._client = client
@@ -136,6 +138,9 @@ class InclusionApi:
         self.app.router.add_patch("/api/settings", self._handle_patch_settings)
         self.app.router.add_get("/api/channels", self._handle_list_channels)
         self.app.router.add_get("/api/memory", self._handle_memory)
+        if capture_api is not None:
+            # Must be attached before the static catch-all below.
+            capture_api.attach_to(self.app)
         self.app.router.add_get("/{tail:.*}", self._handle_static)
 
 
@@ -993,6 +998,7 @@ def create_ingress_app(
     catalog: ProtocolCatalog,
     mqtt_bridge: MqttBridge,
     settings: RuntimeSettings,
+    capture_api: CaptureApi | None = None,
 ) -> web.Application:
     api = InclusionApi(
         boxes_by_slug=boxes_by_slug,
@@ -1003,6 +1009,7 @@ def create_ingress_app(
         catalog=catalog,
         mqtt_bridge=mqtt_bridge,
         settings=settings,
+        capture_api=capture_api,
     )
     registration = RegistrationApi(
         boxes_by_slug=boxes_by_slug,

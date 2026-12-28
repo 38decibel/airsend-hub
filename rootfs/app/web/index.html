@@ -11,6 +11,7 @@
 <script src="js/screen-backup.js" defer></script>
 <script src="js/screen-inbox.js" defer></script>
 <script src="js/screen-memory.js" defer></script>
+<script src="js/screen-capture.js" defer></script>
 </head>
 <body>
 
@@ -54,6 +55,10 @@
     <button type="button" class="sidebar-item" id="nav-memory" title="Mémoire boîtier">
       <span class="nav-icon material-symbols-outlined">memory</span>
       <span class="nav-label" data-i18n="nav.memory">Mémoire boîtier</span>
+    </button>
+    <button type="button" class="sidebar-item" id="nav-capture" title="Capture RF">
+      <span class="nav-icon material-symbols-outlined">graphic_eq</span>
+      <span class="nav-label" data-i18n="nav.capture">Capture RF</span>
     </button>
   </nav>
 </aside>
@@ -403,6 +408,91 @@
   </div>
 </div>
 
+
+<div id="screen-capture" class="card hidden">
+  <h2 data-i18n="capture.title">Capture RF brute</h2>
+  <div class="banner warn" data-i18n="capture.disclaimer"></div>
+  <div id="capture-running-banner" class="banner ok hidden" data-i18n="capture.running"></div>
+  <div id="capture-error" class="banner error hidden"></div>
+
+  <div id="capture-form">
+    <label class="field-label" for="capture-preset-select" data-i18n="capture.preset">Préréglage</label>
+    <select id="capture-preset-select"></select>
+    <div class="capture-inline">
+      <label class="field-label" for="capture-preset-name" data-i18n="capture.presetName">Nom du préréglage</label>
+      <input type="text" id="capture-preset-name" maxlength="40" data-i18n-placeholder="capture.presetNamePlaceholder">
+      <button type="button" class="btn secondary" id="btn-capture-preset-save" data-i18n="capture.presetSave">Enregistrer le préréglage</button>
+      <button type="button" class="btn secondary danger hidden" id="btn-capture-preset-delete" data-i18n="capture.presetDelete">Supprimer ce préréglage</button>
+    </div>
+
+    <h3 data-i18n="capture.radio">Paramètres radio</h3>
+    <div class="capture-grid">
+      <div><label class="field-label" for="cap-freq" data-i18n="capture.freq">Fréquence (MHz)</label>
+        <input type="number" id="cap-freq" step="0.001" min="300" max="928"></div>
+      <div><label class="field-label" for="cap-rate" data-i18n="capture.rate">Débit (kBaud)</label>
+        <input type="number" id="cap-rate" step="0.001" min="0.6" max="500"></div>
+      <div><label class="field-label" for="cap-deviation" data-i18n="capture.deviation">Déviation (kHz)</label>
+        <input type="number" id="cap-deviation" step="0.1" min="1" max="380"></div>
+      <div><label class="field-label" for="cap-bandwidth" data-i18n="capture.bandwidth">Bande passante RX (kHz)</label>
+        <input type="number" id="cap-bandwidth" step="0.1" min="58" max="812"></div>
+      <div><label class="field-label" for="cap-modulation" data-i18n="capture.modulation">Modulation</label>
+        <select id="cap-modulation"></select></div>
+      <div><label class="field-label" for="cap-sync-mode" data-i18n="capture.syncMode">Mode de synchro</label>
+        <select id="cap-sync-mode"></select></div>
+      <div><label class="field-label" for="cap-sync-word" data-i18n="capture.syncWord">Mot de synchro matériel (hex)</label>
+        <input type="text" id="cap-sync-word" maxlength="4" class="mono"></div>
+      <div class="checkbox-row"><input type="checkbox" id="cap-manchester">
+        <label for="cap-manchester" data-i18n="capture.manchester">Manchester</label></div>
+    </div>
+
+    <details class="capture-registers">
+      <summary data-i18n="capture.registers">Registres CC1101 (47 octets, hex)</summary>
+      <p class="muted" data-i18n="capture.registersHelp"></p>
+      <div id="capture-reg-grid" class="reg-grid"></div>
+    </details>
+
+    <h3 data-i18n="capture.options">Capture et décodage</h3>
+    <div class="capture-grid">
+      <div><label class="field-label" for="cap-duration" data-i18n="capture.duration">Durée maximale (minutes)</label>
+        <input type="number" id="cap-duration" step="0.5" min="0.1" max="60"></div>
+      <div><label class="field-label" for="cap-max-frames" data-i18n="capture.maxFrames">Nombre maximal de trames</label>
+        <input type="number" id="cap-max-frames" step="1" min="1" max="500"></div>
+      <div><label class="field-label" for="cap-decoder" data-i18n="capture.decoder">Décodeur</label>
+        <select id="cap-decoder"></select></div>
+      <div id="cap-sync-opts-sync"><label class="field-label" for="cap-decoder-sync" data-i18n="capture.decoderSync">Mot de synchro à rechercher (hex)</label>
+        <input type="text" id="cap-decoder-sync" maxlength="8" class="mono"></div>
+      <div id="cap-sync-opts-after"><label class="field-label" for="cap-after-bytes" data-i18n="capture.afterBytes">Octets à afficher après la synchro</label>
+        <input type="number" id="cap-after-bytes" step="1" min="1" max="256"></div>
+    </div>
+
+    <div style="margin-top:14px;">
+      <button type="button" class="btn" id="btn-capture-start" data-i18n="capture.start">▶ Lancer la capture</button>
+      <button type="button" class="btn secondary hidden" id="btn-capture-stop" data-i18n="capture.stop">■ Arrêter</button>
+    </div>
+  </div>
+
+  <div id="capture-live" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+    <h3 id="capture-live-title" data-i18n="capture.liveTitle">Capture en direct</h3>
+    <div id="capture-live-status" class="muted"></div>
+    <div id="capture-live-bursts"></div>
+  </div>
+
+  <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+    <h3 id="capture-history-title"></h3>
+    <div id="capture-history-empty" class="muted" data-i18n="capture.historyEmpty">Aucune capture enregistrée.</div>
+    <div id="capture-history-list"></div>
+    <div id="capture-clear-row" class="hidden" style="margin-top:10px;">
+      <button type="button" class="btn secondary danger" id="btn-capture-clear" data-i18n="capture.clearAll">Tout effacer</button>
+    </div>
+  </div>
+
+  <div id="capture-detail" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+    <h3 data-i18n="capture.detailTitle">Détail de la capture</h3>
+    <div id="capture-detail-body"></div>
+    <button type="button" class="btn secondary" id="btn-capture-detail-close" data-i18n="capture.close">Fermer</button>
+  </div>
+</div>
+
 </div><!-- /.main-content -->
 </div><!-- /.app-shell -->
 
@@ -499,7 +589,7 @@
   // -----------------------------------------------------------------------
   // Sidebar active item tracking
   // -----------------------------------------------------------------------
-  var NAV_ITEMS = ["nav-home", "nav-add", "nav-inbox", "nav-import", "nav-backup", "nav-memory"];
+  var NAV_ITEMS = ["nav-home", "nav-add", "nav-inbox", "nav-import", "nav-backup", "nav-memory", "nav-capture"];
 
   function setActiveNav(id) {
     NAV_ITEMS.forEach(function (navId) {
@@ -776,9 +866,10 @@
   // -----------------------------------------------------------------------
 
   var ALL_SCREENS = ["screen-home", "screen-wizard", "screen-import",
-                     "screen-backup", "screen-inbox", "screen-memory"];
+                     "screen-backup", "screen-inbox", "screen-memory", "screen-capture"];
 
   function switchScreen(screenId, navId, initFn) {
+    window.AirSend.leaveCapture();
     if (state.listenPoll) { clearInterval(state.listenPoll); state.listenPoll = null; }
     if (screenId !== "screen-home") {
       state.editingDevice = null;
@@ -821,6 +912,10 @@
 
   $("nav-memory").addEventListener("click", function () {
     switchScreen("screen-memory", "nav-memory", function () { window.AirSend.openMemory(); });
+  });
+
+  $("nav-capture").addEventListener("click", function () {
+    switchScreen("screen-capture", "nav-capture", function () { window.AirSend.openCapture(); });
   });
 
   $("btn-cancel").addEventListener("click", backToHome);
@@ -2304,6 +2399,8 @@
     openImport:          function () {},
     openBackup:          function () {},
     openMemory:          function () {},
+    openCapture:         function () {},
+    leaveCapture:        function () {},
   };
 
   loadBoxes().then(loadDevices);

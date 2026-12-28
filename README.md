@@ -19,6 +19,7 @@ This app is a ground-up rebuild of the Airsend integration and the Airsend addon
 - **`airsend.yaml` import, if you have one** — devices already defined for the official integration can be imported and reviewed through a preview screen with conflict detection, so migrating existing setups doesn't mean starting from scratch.
 - **Editable/removable devices from the UI** — every device can be renamed, reconfigured, or deleted directly from the Ingress panel, no file editing involved.
 - **Invert and virtual state for cover** - thick invert option if your device is wired inverse, and adjust the up/down travel time to have theorical state.
+- **Raw RF capture page (advanced)** — a diagnostic page in the Ingress panel to listen to the radio with full control of the CC1101 settings (frequency, data rate, deviation, bandwidth, modulation, sync word, or the 47 raw registers), with built-in presets, your own saved presets, optional decoders (sync-word search, La Crosse IT+, Somfy RTS) and a history of the last 50 captures. Receive only: nothing is transmitted. While a capture runs, normal listening is stopped and commands are refused; listening resumes automatically when it ends.
 
 > [!WARNING]
 > **Rolling-code protocols are not fully supported yet.** Counter/pairing

@@ -13,12 +13,17 @@ import json
 import logging
 import os
 
+from pathlib import Path
+
 from aiohttp import web
+from api.capture_api import CaptureApi
 from api.inclusion_api import create_ingress_app
 from catalog.protocol_catalog import ProtocolCatalog
 from core.airsend_client import AirSendClient, BoxConfig
 from core.bind_manager import BindManager
 from core.callback_server import CallbackServer
+from core.capture_manager import CaptureManager
+from core.capture_store import CaptureStore
 from core.net_utils import mac_from_link_local
 from inclusion import InclusionState
 from mqtt_bridge import MqttBridge
@@ -29,6 +34,8 @@ _LOGGER = logging.getLogger("airsend.main")
 
 CALLBACK_PORT = 8126
 CALLBACK_HOST = "127.0.0.1"
+
+_DATA_DIR_DEFAULT = "/data"
 
 INGRESS_PORT = 8127
 INGRESS_HOST = "0.0.0.0"
@@ -173,6 +180,10 @@ async def async_main() -> None:
     for box in boxes:
         bind_manager.add_box(box)
 
+    capture_store = CaptureStore(Path(os.environ.get("AIRSEND_DATA_DIR") or _DATA_DIR_DEFAULT))
+    capture_manager = CaptureManager(client, bind_manager, boxes_by_slug, capture_store)
+    capture_api = CaptureApi(capture_manager, capture_store, boxes_by_slug)
+
     ingress_app = create_ingress_app(
         boxes_by_slug=boxes_by_slug,
         client=client,
@@ -182,6 +193,7 @@ async def async_main() -> None:
         catalog=catalog,
         mqtt_bridge=mqtt_bridge,
         settings=settings,
+        capture_api=capture_api,
     )
     ingress_runner = web.AppRunner(ingress_app)
     await ingress_runner.setup()
@@ -195,6 +207,7 @@ async def async_main() -> None:
         await asyncio.Event().wait()
     finally:
         await ingress_runner.cleanup()
+        await capture_manager.shutdown()
         await bind_manager.stop_all()
         await callback_server.stop()
         mqtt_bridge.stop()

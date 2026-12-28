@@ -275,3 +275,18 @@
 
   .tag-linked { color: #4caf50; font-size: 0.85em; font-weight: 600; }
   .tag-orphan { color: #ff9800; font-size: 0.85em; font-weight: 600; }
+
+  /* Raw RF capture page */
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .capture-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; }
+  .capture-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+  .capture-inline input[type=text] { min-width: 180px; }
+  .reg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px 10px; }
+  .reg-grid label { display: block; font-size: 0.75rem; color: var(--muted); }
+  .reg-grid input { width: 100%; padding: 4px 6px; font-size: 0.85rem; text-transform: lowercase; }
+  .reg-grid input.invalid { border-color: var(--danger); }
+  .capture-hex { word-break: break-all; font-size: 0.78rem; background: var(--input-bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; margin: 4px 0; }
+  .capture-burst { margin-bottom: 10px; }
+  .capture-decoded { font-size: 0.85rem; color: var(--accent); margin: 2px 0; }
+  .capture-registers { margin-top: 10px; }
