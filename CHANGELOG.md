@@ -1,5 +1,12 @@
 ---
 
+## 1.40.0 - 2026-12-28
+
+### ♻️ Changed
+- Merge pull request #101 from 38decibel/feat/rf-capture-page
+
+---
+
 ## 1.39.1 - 2026-12-28
 
 ### ♻️ Changed
