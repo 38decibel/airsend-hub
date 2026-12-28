@@ -15,6 +15,9 @@ import aiohttp
 
 _LOGGER = logging.getLogger("airsend.client")
 _TRANSFER_PATH = "/airsend/transfer"
+_BIND_PATH = "/airsend/bind"
+# Paths refused while a raw RF capture owns the box (see set_exclusive).
+_EXCLUSIVE_BLOCKED_PATHS = frozenset({_TRANSFER_PATH, _BIND_PATH})
 
 # Special channel id used by AirSendWebService to read the box memory table.
 _MEMORY_CHANNEL_ID = 1
@@ -56,6 +59,11 @@ class AirSendClient:
         self._base_url = base_url.rstrip("/")
         self._session: aiohttp.ClientSession | None = None
         self._transfer_lock = asyncio.Lock()
+        self._exclusive_reason: str | None = None
+
+    def set_exclusive(self, reason: str | None) -> None:
+        """Refuse transfers and binds while a raw capture uses the box (None to lift)."""
+        self._exclusive_reason = reason
 
     def start(self) -> None:
         if self._session is None:
@@ -83,6 +91,9 @@ class AirSendClient:
     ) -> Any:
         if self._session is None:
             raise AirSendError("AirSendClient.start() must be called before use")
+
+        if self._exclusive_reason is not None and path in _EXCLUSIVE_BLOCKED_PATHS:
+            raise AirSendError(self._exclusive_reason)
 
         url = f"{self._base_url}{path}"
         headers = {}
