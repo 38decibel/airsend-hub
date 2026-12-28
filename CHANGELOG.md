@@ -1,5 +1,12 @@
 ---
 
+## 1.39.1 - 2026-12-28
+
+### ♻️ Changed
+- Merge pull request #100 from 38decibel/dependabot/pip/rootfs/app/python-dependencies-6adcc4ac99
+
+---
+
 ## 1.39.0 - 2026-09-02
 
 ### ♻️ Changed
