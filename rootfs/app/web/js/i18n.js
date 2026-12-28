@@ -484,7 +484,7 @@ function detectDefaultLang() {
 function loadStoredLang() {
   try {
     const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
-    return SUPPORTED_LANGS.includes(stored) ? stored : null;
+    return SUPPORTED_LANGS.has(stored) ? stored : null;
   } catch {
     return null;
   }
@@ -530,7 +530,7 @@ function registerRefreshCallback(fn) {
 }
 
 function setLang(lang) {
-  if (!SUPPORTED_LANGS.includes(lang) || lang === _currentLang) {
+  if (!SUPPORTED_LANGS.has(lang) || lang === _currentLang) {
     applyStaticTranslations();
     return;
   }
