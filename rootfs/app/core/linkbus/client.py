@@ -113,6 +113,10 @@ class LinkBusClient:
         await self.request(OPCODE_SPI_SET_INTERRUPT, SPI_SET_INTERRUPT)
         await self.request(OPCODE_SPI_TRANSFER, build_rx_transfer(regs))
 
+    async def rearm_rx(self, regs: bytes) -> None:
+        """Re-send the RX configuration: SIDLE + SFRX + SRX clears a stalled FIFO."""
+        await self.request(OPCODE_SPI_TRANSFER, build_rx_transfer(regs))
+
     async def read_packet(self, timeout_s: float) -> Packet | None:
         """Return the next box packet, or None when nothing arrives in time."""
         try:

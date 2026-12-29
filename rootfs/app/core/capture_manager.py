@@ -19,10 +19,11 @@ from core.airsend_client import AirSendClient, AirSendError, BoxConfig
 from core.bind_manager import BindManager
 from core.capture_store import CaptureStore
 from core.linkbus import LinkBusClient
-from core.linkbus.cc1101 import describe_registers, parse_registers
+from core.linkbus.cc1101 import describe_registers, is_fixed_packet, parse_registers
 from core.linkbus.decoders import DECODER_NAMES, DECODER_NONE, DecodeOptions, decode_burst
 from core.linkbus.packet import Packet
-from core.linkbus.rx import BurstCollector, push_data
+from core.linkbus.client import LinkBusError
+from core.linkbus.rx import BurstCollector, push_data, split_trailer
 
 _LOGGER = logging.getLogger("airsend.capture")
 
@@ -102,6 +103,8 @@ class CaptureJob:
     error: str | None = None
     bursts: list[dict] = field(default_factory=list)
     bytes_total: int = 0
+    trailer: str = ""
+    rearms: int = 0
     stop_event: asyncio.Event = field(default_factory=asyncio.Event)
 
     @property
@@ -143,6 +146,8 @@ class CaptureJob:
             "after_bytes": self.request.options.after_bytes,
         }
         record["max_frames"] = self.request.max_frames
+        record["trailer"] = self.trailer
+        record["rearms"] = self.rearms
         record["bursts"] = self.bursts
         return record
 
@@ -297,25 +302,45 @@ class CaptureManager:
 
     async def _collect(self, job: CaptureJob, linkbus: LinkBusClient) -> None:
         collector = BurstCollector()
+        fixed_packet = is_fixed_packet(job.request.regs)
         reason = self._stop_reason(job)
         while reason is None:
             packet = await linkbus.read_packet(_POLL_S)
-            self._handle_packet(job, collector, packet)
+            finished = self._handle_packet(job, collector, packet, fixed_packet)
+            if finished and not fixed_packet:
+                await self._rearm(job, linkbus)
             reason = self._stop_reason(job)
         pending = collector.flush()
         if pending is not None:
             self._add_burst(job, pending)
         job.stop_reason = reason
 
-    def _handle_packet(self, job: CaptureJob, collector: BurstCollector, packet: Packet | None) -> None:
+    async def _rearm(self, job: CaptureJob, linkbus: LinkBusClient) -> None:
+        """Restart RX after a burst: continuous reception stalls when the FIFO overflows."""
+        try:
+            await linkbus.rearm_rx(job.request.regs)
+            job.rearms += 1
+        except LinkBusError as exc:
+            _LOGGER.warning("Capture %s: RX re-arm failed: %s", job.id, exc)
+
+    def _handle_packet(
+        self, job: CaptureJob, collector: BurstCollector, packet: Packet | None, fixed_packet: bool
+    ) -> bool:
+        """Feed one packet to the collector; return True when a burst was completed."""
         data = None if packet is None or packet.is_heartbeat() else push_data(packet)
-        if data is None:
-            burst = collector.tick()
+        payload = b""
+        if data is not None:
+            payload, trailer = split_trailer(data, job.request.regs)
+            job.trailer = job.trailer or trailer.hex()
+        if payload:
+            collector.feed(payload)
+            burst = collector.flush() if fixed_packet or collector.size >= MAX_BURST_BYTES else None
         else:
-            collector.feed(data)
-            burst = collector.flush() if collector.size >= MAX_BURST_BYTES else None
-        if burst is not None:
-            self._add_burst(job, burst)
+            burst = collector.tick()
+        if burst is None:
+            return False
+        self._add_burst(job, burst)
+        return True
 
     def _add_burst(self, job: CaptureJob, data: bytes) -> None:
         request = job.request
