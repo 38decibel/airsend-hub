@@ -24,6 +24,7 @@ MAX_RESULTS = 20
 _INVERT = str.maketrans("01", "10")
 _POLARITY_NORMAL = "normal"
 _POLARITY_INVERTED = "inverted"
+_POLARITY_HW_SYNC = "hw_sync"  # frame starts right after the hardware-matched sync word
 
 # La Crosse IT+ (frame layout from community decoders, validated by CRC-8 only)
 _IT_SYNC = "2dd4"
@@ -150,12 +151,18 @@ def _it_values(frame: bytes) -> dict | None:
 
 
 def decode_it_plus(data: bytes, _options: DecodeOptions | None = None) -> list[dict]:
-    """Find La Crosse IT+ frames (sync 2DD4) in both polarities, CRC-8 checked."""
+    """Find La Crosse IT+ frames (sync 2DD4) in both polarities, CRC-8 checked.
+
+    A burst that already starts with a CRC-valid frame comes from the hardware sync.
+    """
     sync_bits = bits_of(bytes.fromhex(_IT_SYNC))
     seen: dict[bytes, str] = {}
     for polarity, bits in _polarities(data):
         for _offset, frame in _find_after_sync(bits, sync_bits, _IT_CAPTURE_BYTES, False):
             seen.setdefault(frame, polarity)
+    hw_frame = data[:_IT_CAPTURE_BYTES]
+    if len(hw_frame) == _IT_CAPTURE_BYTES and _it_crc_length(hw_frame) is not None:
+        seen.setdefault(hw_frame, _POLARITY_HW_SYNC)
     results: list[dict] = []
     for frame, polarity in list(seen.items())[:MAX_RESULTS]:
         length = _it_crc_length(frame)
