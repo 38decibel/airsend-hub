@@ -22,6 +22,8 @@ REG_NAMES: tuple[str, ...] = (
 )
 
 _SYNC1 = 0x04
+_PKTLEN = 0x06
+_PKTCTRL0 = 0x08
 _FREQ2 = 0x0D
 _MDMCFG4 = 0x10
 _MDMCFG3 = 0x11
@@ -160,9 +162,31 @@ def describe_registers(regs: bytes) -> RadioParams:
     )
 
 
+def is_fixed_packet(regs: bytes) -> bool:
+    """True when the CC1101 receives fixed-length packets after a hardware sync match."""
+    raw = parse_registers(regs)
+    return (raw[_PKTCTRL0] & 3) == 0 and (raw[_MDMCFG2] & 7) != 0
+
+
+# La Crosse IT+: hardware sync 2DD4 (16/16 bits) and 10-byte fixed packets, so the FIFO
+# only fills on real frames instead of streaming noise until it overflows.
+_IT_SYNC_WORD = 0x2DD4
+_IT_SYNC_MODE_16_16 = 2
+_IT_PACKET_BYTES = 10
+
+
 def _it_plus_registers() -> str:
-    params = RadioParams(freq_mhz=868.3, rate_kbaud=17.241, bandwidth_khz=325.0)
-    return compile_registers(params, bytes.fromhex(_BASE_868P)).hex()
+    params = RadioParams(
+        freq_mhz=868.3,
+        rate_kbaud=17.241,
+        bandwidth_khz=325.0,
+        sync_mode=_IT_SYNC_MODE_16_16,
+        sync_word=_IT_SYNC_WORD,
+    )
+    regs = bytearray(compile_registers(params, bytes.fromhex(_BASE_868P)))
+    regs[_PKTLEN] = _IT_PACKET_BYTES
+    regs[_PKTCTRL0] = 0x00
+    return bytes(regs).hex()
 
 
 # Built-in presets. ``decoder`` / ``decoder_opts`` are the defaults proposed in the UI.
