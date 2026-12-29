@@ -13,7 +13,7 @@ from core.linkbus.decoders import (
     decode_sync,
 )
 from core.linkbus.packet import FLAG_ALT_PORT, FLAG_HMAC, Packet
-from core.linkbus.rx import BurstCollector
+from core.linkbus.rx import BurstCollector, split_trailer
 
 
 def _shift(data: bytes, shift: int) -> bytes:
@@ -80,7 +80,15 @@ def test_it_plus_preset_values() -> None:
     assert params.rate_kbaud == pytest.approx(17.241, abs=0.05)
     assert params.bandwidth_khz == 325.0
     assert params.modulation == "2fsk"
-    assert params.sync_mode == 0
+    assert params.sync_mode == 2
+    assert params.sync_word == 0x2DD4
+    assert cc1101.is_fixed_packet(bytes.fromhex(preset["regs"]))
+
+
+def test_continuous_presets_are_not_fixed_packet() -> None:
+    for preset_id in ("868p", "433p", "ook"):
+        preset = next(p for p in cc1101.BUILTIN_PRESETS if p["id"] == preset_id)
+        assert not cc1101.is_fixed_packet(bytes.fromhex(preset["regs"]))
 
 
 def test_compile_known_frequency_word() -> None:
@@ -181,3 +189,38 @@ def test_burst_collector_groups_by_silence() -> None:
     collector.feed(b"x")
     assert collector.flush() == b"x"
     assert collector.flush() is None
+
+
+# Real pushes captured on a box (72 bytes: 54 radio bytes + 18-byte register read-back).
+_REAL_IT_REGS = "6f2e004dd391ff00020000060021656a595c0022f847073f18146e474091876bfbb612e92a001f4100597f3f813509"
+_REAL_IT_PUSH = (
+    "e37a9309b0a0dff6589c227b328a122d5d69e944998d670edac40fadde545d99e569458882f54dc35e2433daa5c1"
+    "83e4dc226a204979026b11076b21656a595c00036bd391026bcf"
+)
+_REAL_868P_PUSH = (
+    "ffbbffba7fbffbe7bffeafcfe3acffeebe7f7ee886f7677cefeeefffdabf63f7f1fffdf977deeedb4ef973efbedbbf"
+    "fef7f7d77e5dbf026b11076b216bd10a4a00036bd391026be0"
+)
+
+
+def test_split_trailer_on_real_captures() -> None:
+    payload, trailer = split_trailer(bytes.fromhex(_REAL_IT_PUSH), bytes.fromhex(_REAL_IT_REGS))
+    assert len(payload) == 54
+    assert trailer.hex() == "026b11076b21656a595c00036bd391026bcf"
+    preset = next(p for p in cc1101.BUILTIN_PRESETS if p["id"] == "868p")
+    payload, trailer = split_trailer(bytes.fromhex(_REAL_868P_PUSH), bytes.fromhex(preset["regs"]))
+    assert len(payload) == 54
+    assert len(trailer) == 18
+
+
+def test_split_trailer_without_marker_keeps_everything() -> None:
+    chunk = bytes(range(40))
+    assert split_trailer(chunk, bytes.fromhex(_REAL_IT_REGS)) == (chunk, b"")
+
+
+def test_it_plus_decoder_accepts_hardware_synced_frame() -> None:
+    frame = _it_frame(21.5)
+    results = decode_it_plus(frame + bytes(4))
+    assert results[0]["polarity"] == "hw_sync"
+    assert results[0]["crc_ok"] is True
+    assert results[0]["values"]["temperature_c"] == 21.5

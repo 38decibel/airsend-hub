@@ -348,3 +348,60 @@ def test_client_exclusive_lock_blocks_transfer() -> None:
             await client.close()
 
     asyncio.run(scenario())
+
+
+def _push_with_trailer(radio: bytes, regs: bytes) -> bytes:
+    """A push as the box sends it: radio bytes followed by an 18-byte register read-back."""
+    return radio + bytes.fromhex("026b11076b") + regs[0x0D:0x13] + bytes.fromhex("036bd391026bcf")
+
+
+def test_continuous_mode_strips_trailer_and_rearms_rx(tmp_path: Path) -> None:
+    regs = bytes.fromhex(next(p["regs"] for p in BUILTIN_PRESETS if p["id"] == "868p"))
+
+    async def scenario() -> tuple[FakeBox, dict]:
+        events: list[str] = []
+        box, transport, port = await _start_box(_push_with_trailer(bytes(range(54)), regs))
+        manager, store, _client = _manager(tmp_path, events, _connector_for(port))
+        try:
+            request = CaptureRequest(regs=regs, decoder="none", options=DecodeOptions(), duration_s=30, max_frames=3)
+            manager.start(request)
+            await asyncio.wait_for(manager._task, 15)
+            record = await store.get(manager.status()["job"]["id"])
+            assert record is not None
+            return box, record
+        finally:
+            transport.close()
+
+    box, record = asyncio.run(scenario())
+    assert record["bursts_count"] == 3
+    assert {burst["size"] for burst in record["bursts"]} == {54}
+    assert record["trailer"] == "026b11076b21656a595c00036bd391026bcf"[:10] + regs[0x0D:0x13].hex() + "036bd391026bcf"
+    assert record["rearms"] >= 2
+    assert box.opcodes.count(293) >= 3
+
+
+def test_fixed_packet_mode_decodes_hardware_sync_without_rearm(tmp_path: Path) -> None:
+    regs = bytes.fromhex(IT_REGS)
+    frame = bytes([0x91, 0x46, 0x15, 0x6A])
+    frame += bytes([crc8(frame)]) + bytes(5)  # 10-byte fixed packet, sync word already stripped
+
+    async def scenario() -> tuple[FakeBox, dict]:
+        events: list[str] = []
+        box, transport, port = await _start_box(_push_with_trailer(frame, regs))
+        manager, store, _client = _manager(tmp_path, events, _connector_for(port))
+        try:
+            manager.start(_request(duration=20, max_frames=1))
+            await asyncio.wait_for(manager._task, 10)
+            record = await store.get(manager.status()["job"]["id"])
+            assert record is not None
+            return box, record
+        finally:
+            transport.close()
+
+    box, record = asyncio.run(scenario())
+    assert record["bursts"][0]["size"] == 10
+    decoded = record["bursts"][0]["decoded"][0]
+    assert decoded["polarity"] == "hw_sync"
+    assert decoded["values"]["temperature_c"] == 21.5
+    assert record["rearms"] == 0
+    assert box.opcodes.count(293) == 1
