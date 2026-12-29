@@ -290,3 +290,7 @@
   .capture-burst { margin-bottom: 10px; }
   .capture-decoded { font-size: 0.85rem; color: var(--accent); margin: 2px 0; }
   .capture-registers { margin-top: 10px; }
+  .capture-row { flex-wrap: wrap; gap: 8px 12px; }
+  .capture-row .capture-info { flex: 1 1 220px; min-width: 0; }
+  .capture-row .device-actions { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+  .capture-row .icon-btn { display: inline-block; text-decoration: none; line-height: 1.2; }
