@@ -429,7 +429,7 @@
   // History
   // -----------------------------------------------------------------------
   function historyInfo(capture) {
-    var info = el("span");
+    var info = el("span", "capture-info");
     var when = new Date(capture.started_at).toLocaleString();
     info.appendChild(el("strong", "", capture.label || (capture.freq_mhz + " MHz")));
     info.appendChild(el("span", "muted", " · " + when));
@@ -466,7 +466,7 @@
     var list = $("capture-history-list");
     list.innerHTML = "";
     captures.forEach(function (capture) {
-      var row = el("div", "candidate");
+      var row = el("div", "candidate capture-row");
       row.appendChild(historyInfo(capture));
       row.appendChild(historyActions(capture));
       list.appendChild(row);
