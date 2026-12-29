@@ -1,5 +1,12 @@
 ---
 
+## 1.41.0 - 2026-12-29
+
+### ♻️ Changed
+- Merge pull request #103 from 38decibel/fix/capture-rx-rearm
+
+---
+
 ## 1.40.1 - 2026-12-29
 
 ### ♻️ Changed
