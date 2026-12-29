@@ -7,6 +7,13 @@ from core.linkbus.packet import OPCODE_SPI_SET_INTERRUPT, Packet
 RX_PUSH_DATA_OFFSET = 5
 SILENCE_THRESHOLD = 3
 
+# The box appends a register read-back to every RX push: 5 bytes, then the six
+# registers FREQ2..MDMCFG2 (0x0D..0x12), then a few more bytes (18 bytes in total).
+_READBACK_FIRST_REG = 0x0D
+_READBACK_LAST_REG = 0x13
+_READBACK_LEAD_BYTES = 5
+_READBACK_MAX_BYTES = 32
+
 
 def push_data(packet: Packet) -> bytes | None:
     """Return the raw FIFO bytes of an RX push packet, or None for other packets."""
@@ -50,3 +57,16 @@ class BurstCollector:
         self._chunks = []
         self._silence = 0
         return burst
+
+
+def split_trailer(chunk: bytes, regs: bytes) -> tuple[bytes, bytes]:
+    """Split a push into (radio bytes, register read-back trailer).
+
+    The trailer is located by the FREQ2..MDMCFG2 values of the configuration in
+    use; when it is not found the whole chunk is treated as radio data.
+    """
+    marker = regs[_READBACK_FIRST_REG:_READBACK_LAST_REG]
+    start = chunk.rfind(marker) - _READBACK_LEAD_BYTES
+    if start < 0 or len(chunk) - start > _READBACK_MAX_BYTES:
+        return chunk, b""
+    return chunk[:start], chunk[start:]
